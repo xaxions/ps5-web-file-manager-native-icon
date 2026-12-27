@@ -26,14 +26,31 @@ jobs:
             exit 0
           fi
 
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm cmake autoconf automake libtool pkg-config python3 curl unzip xz-utils >/dev/null
+
+          SDK_URL=$(gh api repos/ps5-payload-dev/sdk/releases/latest --jq '.assets[] | select(.name | test("linux|ubuntu|x86_64"; "i")) | .browser_download_url' | head -n 1)
+          test -n "$SDK_URL"
+          curl -fL "$SDK_URL" -o /tmp/ps5-sdk.archive
+          sudo mkdir -p /opt/ps5-payload-sdk
+          if [[ "$SDK_URL" == *.zip ]]; then
+            sudo unzip -q /tmp/ps5-sdk.archive -d /opt/ps5-payload-sdk
+          else
+            sudo tar -xf /tmp/ps5-sdk.archive -C /opt/ps5-payload-sdk
+          fi
+          if [ ! -f /opt/ps5-payload-sdk/toolchain/prospero.mk ]; then
+            SUBDIR=$(find /opt/ps5-payload-sdk -maxdepth 2 -name "prospero.mk" -printf '%h\n' | head -n 1)
+            test -n "$SUBDIR"
+            sudo mv "$(dirname "$SUBDIR")"/* /opt/ps5-payload-sdk/ 2>/dev/null || true
+          fi
+          export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+
           gh repo clone owendswang/ps5-web-file-manager /tmp/upstream -- --branch "$UPSTREAM_TAG" --depth 1 --recurse-submodules
           test -f custom/icon0.png
           cp custom/icon0.png /tmp/upstream/assets/icon0.png
 
-          docker run --rm -v /tmp/upstream:/src -w /src ghcr.io/ps5-payload-dev/sdk:latest bash -c '
-            apt-get update -qq && apt-get install -y -qq cmake autoconf automake libtool pkg-config python3 curl >/dev/null
-            make
-          '
+          cd /tmp/upstream
+          make
 
           ELF_SRC="/tmp/upstream/web-file-mgr.elf"
           test -f "$ELF_SRC"
