@@ -31,6 +31,7 @@ jobs:
 
           curl -fL "https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip" -o /tmp/ps5-payload-sdk.zip
           sudo unzip -q /tmp/ps5-payload-sdk.zip -d /opt
+          sudo chown -R "$(id -un):$(id -gn)" /opt/ps5-payload-sdk
           export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 
           gh repo clone owendswang/ps5-web-file-manager /tmp/upstream -- --branch "$UPSTREAM_TAG" --depth 1 --recurse-submodules
