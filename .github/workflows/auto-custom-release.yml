@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang lld llvm cmake autoconf automake libtool pkg-config python3 curl unzip >/dev/null
 
-          curl -fL "https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip" -o /tmp/ps5-payload-sdk.zip
+          curl -fL "https://github.com" -o /tmp/ps5-payload-sdk.zip
           sudo unzip -q /tmp/ps5-payload-sdk.zip -d /opt
           sudo chown -R "$(id -un):$(id -gn)" /opt/ps5-payload-sdk
           export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
@@ -37,6 +37,17 @@ jobs:
           gh repo clone owendswang/ps5-web-file-manager /tmp/upstream -- --branch "$UPSTREAM_TAG" --depth 1 --recurse-submodules
           test -f custom/icon0.png
           cp custom/icon0.png /tmp/upstream/assets/icon0.png
+
+          python3 -c '
+          p = "/tmp/upstream/src/app_installer.c"
+          s = open(p).read()
+          old1 = "if(!stat(path, &st)) {\n    return 0;\n  }"
+          new1 = "if(!stat(path, &st) && st.st_size == (off_t)size) {\n    return 0;\n  }"
+          old2 = "if(!stat(param_path, &st) && !stat(icon_path, &st)) {"
+          new2 = "if(!stat(param_path, &st) && !stat(icon_path, &st) && st.st_size == (off_t)icon0_png_size) {"
+          assert old1 in s and old2 in s
+          open(p, "w").write(s.replace(old1, new1, 1).replace(old2, new2, 1))
+          '
 
           cd /tmp/upstream
           make
