@@ -1,0 +1,99 @@
+name: Auto-Sync & Build Custom Icon Release
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build custom icon release & update xaxions-payloads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SYNC_TOKEN: ${{ secrets.REPO_SYNC_TOKEN }}
+        run: |
+          UPSTREAM_TAG=$(gh release list --repo owendswang/ps5-web-file-manager --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+          test -n "$UPSTREAM_TAG"
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && gh release view "$UPSTREAM_TAG" >/dev/null 2>&1; then
+            echo "Already built $UPSTREAM_TAG"
+            exit 0
+          fi
+
+          gh repo clone owendswang/ps5-web-file-manager /tmp/upstream -- --branch "$UPSTREAM_TAG" --depth 1 --recurse-submodules
+          test -f custom/icon0.png
+          cp custom/icon0.png /tmp/upstream/assets/icon0.png
+
+          docker run --rm -v /tmp/upstream:/src -w /src ghcr.io/ps5-payload-dev/sdk:latest bash -c '
+            apt-get update -qq && apt-get install -y -qq cmake autoconf automake libtool pkg-config python3 curl >/dev/null
+            make
+          '
+
+          ELF_SRC="/tmp/upstream/web-file-mgr.elf"
+          test -f "$ELF_SRC"
+          ELF_FILE="web-file-mgr-${UPSTREAM_TAG}.elf"
+          cp "$ELF_SRC" "/tmp/upstream/$ELF_FILE"
+
+          SHA256=$(sha256sum "/tmp/upstream/$ELF_FILE" | awk '{print $1}')
+          TODAY=$(date -u +%Y-%m-%d)
+          REPO_URL=$(gh repo view "${{ github.repository }}" --json url -q .url)
+
+          gh release delete "$UPSTREAM_TAG" --repo "${{ github.repository }}" --yes 2>/dev/null || true
+          gh release create "$UPSTREAM_TAG" "/tmp/upstream/$ELF_FILE" --repo "${{ github.repository }}" --target main --title "$UPSTREAM_TAG (Custom Icon)" --notes "Automated build of owendswang/ps5-web-file-manager ($UPSTREAM_TAG) with custom icon0.png."
+
+          GH_TOKEN="$SYNC_TOKEN" gh repo clone xaxions/xaxions-payloads /tmp/payloads-repo
+          cd /tmp/payloads-repo
+          pip install -q pillow
+          python3 -c '
+          import base64, io, json
+          from PIL import Image
+          img = Image.open("/tmp/upstream/assets/icon0.png").convert("RGB").resize((96, 96), Image.Resampling.LANCZOS)
+          buf = io.BytesIO()
+          img.save(buf, format="JPEG", quality=85, optimize=True)
+          uri = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+          print("Icon data URI length:", len(uri))
+          try: data = json.load(open("icons.json"))
+          except Exception: data = {}
+          data.setdefault("icons", {})["web-file-manager-native"] = uri
+          json.dump(data, open("icons.json", "w"), indent=2)
+          '
+
+          jq --arg id "web-file-manager-native-icon" \
+             --arg name "PS5 Web File Manager (Native Icon)" \
+             --arg filename "$ELF_FILE" \
+             --arg url "$REPO_URL/releases/download/$UPSTREAM_TAG/$ELF_FILE" \
+             --arg version "${UPSTREAM_TAG#v}" \
+             --arg date "$TODAY" \
+             --arg checksum "$SHA256" \
+             --arg source "$REPO_URL" \
+             '
+             .name = "xaxions" |
+             .icons_url = "icons.json" |
+             .payloads = (
+               [(.payloads // [])[] | select(.id != $id)] + [{
+                 id: $id,
+                 name: $name,
+                 filename: $filename,
+                 url: $url,
+                 description: "PS5 Web File Manager with custom native-style folder icon.",
+                 version: $version,
+                 last_update: $date,
+                 category: "File Managers",
+                 checksum: $checksum,
+                 author: "xaxions (forked from owendswang)",
+                 source: $source,
+                 icon_key: "web-file-manager-native"
+               }]
+             )
+             ' repo.json > repo.tmp.json && mv repo.tmp.json repo.json
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add repo.json icons.json
+          git diff --cached --quiet || (git commit -m "Update web-file-manager-native-icon to $UPSTREAM_TAG" && GH_TOKEN="$SYNC_TOKEN" git -c credential.helper='!gh auth git-credential' push)
