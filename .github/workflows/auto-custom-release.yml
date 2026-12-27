@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang lld llvm cmake autoconf automake libtool pkg-config python3 curl unzip >/dev/null
 
-          curl -fL "https://github.com" -o /tmp/ps5-payload-sdk.zip
+          curl -fL "https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip" -o /tmp/ps5-payload-sdk.zip
           sudo unzip -q /tmp/ps5-payload-sdk.zip -d /opt
           sudo chown -R "$(id -un):$(id -gn)" /opt/ps5-payload-sdk
           export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
