@@ -42,23 +42,25 @@ jobs:
           p = "/tmp/upstream/src/app_installer.c"
           s = open(p).read()
           old = """  if(!stat(param_path, &st) && !stat(icon_path, &st)) {
-    err = update_launcher_port(param_path, port);
-    if(err <= 0) {
-      if(err) perror("update launcher port");
-      return err;
-    }
-  }"""
+              err = update_launcher_port(param_path, port);
+              if(err <= 0) {
+                if(err) perror("update launcher port");
+                return err;
+              }
+            }"""
+          old = "\n".join(line[10:] if line.startswith("          ") else line for line in old.splitlines())
           new = """  if(!stat(param_path, &st) && !stat(icon_path, &st)) {
-    if(st.st_size != (off_t)icon0_png_size) {
-      remove(icon_path);
-    } else {
-      err = update_launcher_port(param_path, port);
-      if(err <= 0) {
-        if(err) perror("update launcher port");
-        return err;
-      }
-    }
-  }"""
+              if(st.st_size != (off_t)icon0_png_size) {
+                remove(icon_path);
+              } else {
+                err = update_launcher_port(param_path, port);
+                if(err <= 0) {
+                  if(err) perror("update launcher port");
+                  return err;
+                }
+              }
+            }"""
+          new = "\n".join(line[10:] if line.startswith("          ") else line for line in new.splitlines())
           assert old in s
           open(p, "w").write(s.replace(old, new, 1))
           '
