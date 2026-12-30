@@ -38,18 +38,23 @@ jobs:
           test -f custom/icon0.png
           cp custom/icon0.png /tmp/upstream/assets/icon0.png
 
-          python3 -c '
+          python3 - << 'EOF'
+          import textwrap
+
           p = "/tmp/upstream/src/app_installer.c"
           s = open(p).read()
-          old = """  if(!stat(param_path, &st) && !stat(icon_path, &st)) {
+
+          old = textwrap.dedent("""\
+            if(!stat(param_path, &st) && !stat(icon_path, &st)) {
               err = update_launcher_port(param_path, port);
               if(err <= 0) {
                 if(err) perror("update launcher port");
                 return err;
               }
-            }"""
-          old = "\n".join(line[10:] if line.startswith("          ") else line for line in old.splitlines())
-          new = """  if(!stat(param_path, &st) && !stat(icon_path, &st)) {
+            }""")
+
+          new = textwrap.dedent("""\
+            if(!stat(param_path, &st) && !stat(icon_path, &st)) {
               if(st.st_size != (off_t)icon0_png_size) {
                 remove(icon_path);
               } else {
@@ -59,11 +64,12 @@ jobs:
                   return err;
                 }
               }
-            }"""
-          new = "\n".join(line[10:] if line.startswith("          ") else line for line in new.splitlines())
-          assert old in s
+            }""")
+
+          assert old in s, "Could not find target block in app_installer.c"
           open(p, "w").write(s.replace(old, new, 1))
-          '
+          print("Successfully patched src/app_installer.c")
+          EOF
 
           cd /tmp/upstream
           make
